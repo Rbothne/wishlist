@@ -90,7 +90,7 @@ function shown() {
     const dir = state.sort === "low" ? 1 : -1;
     list.sort((a, b) => (cost(a) == null) - (cost(b) == null) || dir * ((cost(a) || 0) - (cost(b) || 0)));
   }
-  return list;                                           // "wanted" is the order of items.js: loved first
+  return list;                                           // "wanted" is the order of items.js: a mix across kinds
 }
 
 function tile(i) {
@@ -124,7 +124,7 @@ function draw() {
   const cats = [...new Set(ITEMS.map(i => i.cat))], out = ITEMS.filter(i => i.gone).length;
   const chip = (label, on, click) => el("button", { class: "chip", type: "button", "aria-pressed": String(on), onclick: click }, label);
   const sort = el("select", { "aria-label": "Sort", onchange() { state.sort = this.value; draw(); } },
-    ...[["wanted", "Most wanted first"], ["low", "Price: low to high"], ["high", "Price: high to low"]]
+    ...[["wanted", "Mixed"], ["low", "Price: low to high"], ["high", "Price: high to low"]]
       .map(([v, t]) => el("option", { value: v }, t)));
   sort.value = state.sort;
   document.title = (ME.name ? ME.name + "'s wishlist" : "Wishlist");
