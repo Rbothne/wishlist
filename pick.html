@@ -5,7 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Pick the wishlist</title>
 <!-- Local only: open this file by double-clicking it. It reads candidates.js from the same folder, keeps your
-     answers in this browser, and at the end shows them as text to paste back to Claude. Never published. -->
+     answers in this browser, and at the end shows them as text to paste back to Claude. Never published.
+     "Write the notes" (or pick.html#notes) lists what is on the family page so you can word each note yourself. -->
 <style>
   :root { --bg: #f6f5f2; --card: #fff; --ink: #1b1b1a; --muted: #6f6e69; --line: #e2e0da; --accent: #1f4d3a;
           --warn: #a8321f; --chip: #eceae4; color-scheme: light dark; }
@@ -51,10 +52,18 @@
                  background: var(--card); color: var(--ink); cursor: pointer; margin: 8px 8px 0 0; }
   .done button.main { background: var(--accent); color: var(--bg); border-color: var(--accent); }
   .counts { color: var(--muted); }
+  .ntop { position: sticky; top: 0; background: var(--bg); padding: 10px 0; display: flex; align-items: center;
+          gap: 10px; flex-wrap: wrap; border-bottom: 1px solid var(--line); margin-bottom: 6px; z-index: 1; }
+  .ntop b { flex: 1; }
+  .nrow { display: grid; grid-template-columns: 64px 1fr; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+  .nrow img, .nrow .blank { width: 64px; height: 64px; object-fit: contain; background: #fff; border-radius: 8px; }
+  .nrow textarea { height: auto; margin-top: 6px; font: inherit; font-size: 14px; }
+  .nrow.changed textarea { border-color: var(--accent); }
 </style>
 </head>
 <body>
 <main id="app"></main>
+<script src="public/items.js"></script>
 <script src="candidates.js"></script>
 <script>
 "use strict";
@@ -63,7 +72,10 @@ const ALL = window.CANDIDATES || [];
 const picks = JSON.parse(localStorage.getItem(KEY) || "{}");
 for (const c of ALL) if (c.status !== "new" && !(c.id in picks)) picks[c.id] = c.status;   // decided in the file already
 const past = [];                 // ids answered in this sitting, for undo
-let view = "";                   // "" (cards) or "done"
+let view = location.hash === "#notes" ? "notes" : "";   // "" (cards), "done" or "notes"
+const NKEY = "wishlist-notes";
+const ITEMS = (window.ITEMS || []).filter(i => i.id);    // what the family page shows, in its order
+const drafts = JSON.parse(localStorage.getItem(NKEY) || "{}");   // id -> the note as you last typed it
 
 const el = (tag, attrs, ...kids) => {
   const n = document.createElement(tag);
@@ -90,6 +102,41 @@ function result() {
   const line = s => s.toUpperCase() + ": " + (ALL.filter(c => picks[c.id] === s).map(c => c.id).join(", ") || "(none)");
   return ["WISHLIST PICKS", line("love"), line("keep"), line("maybe"), line("drop"),
           "NOT SEEN: " + (queue().map(c => c.id).join(", ") || "(none)")].join("\n");
+}
+
+const tidy = s => s.replace(/\s+/g, " ").trim();
+const changed = i => i.id in drafts && tidy(drafts[i.id]) !== (i.note || "");
+function notesResult() {
+  const rows = ITEMS.filter(changed).map(i => i.id + ": " + (tidy(drafts[i.id]) || "(none)"));
+  return ["WISHLIST NOTES", ...(rows.length ? rows : ["(no changes)"])].join("\n");
+}
+function drawNotes(app) {
+  const saveNotes = () => localStorage.setItem(NKEY, JSON.stringify(drafts));
+  const box = el("textarea", { readonly: "" }), count = el("b", {});
+  const refresh = () => { const n = ITEMS.filter(changed).length;
+    box.value = notesResult(); count.textContent = n ? `${n} note${n > 1 ? "s" : ""} changed` : "Notes on the family page"; };
+  const copy = el("button", { class: "main", onclick() { navigator.clipboard.writeText(box.value).then(() => { copy.textContent = "Copied"; setTimeout(() => copy.textContent = "Copy for Claude", 1500); }, () => box.select()); } }, "Copy for Claude");
+  const rows = ITEMS.map(i => {
+    const t = el("textarea", { rows: "2", placeholder: "No note" });
+    t.value = i.id in drafts ? drafts[i.id] : (i.note || "");
+    const row = el("div", { class: "nrow" + (changed(i) ? " changed" : "") },
+      i.img ? el("img", { src: i.img, alt: "", loading: "lazy", referrerpolicy: "no-referrer" }) : el("div", { class: "blank" }),
+      el("div", {}, el("b", {}, i.name),
+        el("div", { class: "brand" }, [i.brand, i.usd != null ? money(i.usd) : i.rough != null ? "around " + money(i.rough) : null, i.gone && "sold out"].filter(Boolean).join(" · ")),
+        t));
+    t.oninput = () => { drafts[i.id] = t.value; saveNotes(); row.classList.toggle("changed", changed(i)); refresh(); };
+    return row;
+  });
+  const all = v => { for (const i of ITEMS) v == null ? delete drafts[i.id] : drafts[i.id] = v; saveNotes(); draw(); };
+  refresh();
+  app.append(el("div", { class: "done" },
+    el("div", { class: "ntop" }, count, copy),
+    el("p", { class: "counts" }, "Each box is the note under that item on the family page. Change it, empty it, or leave it. Nothing is published until you paste the result to Claude."),
+    el("button", { onclick() { if (confirm("Empty every note?")) all(""); } }, "Empty every note"),
+    el("button", { onclick() { if (confirm("Put every box back to what the page says now?")) all(null); } }, "Undo my changes"),
+    el("button", { onclick() { view = ""; history.replaceState(null, "", location.pathname); draw(); } }, "Back to the picks"),
+    ...rows,
+    el("p", {}, "Copy this and paste it to Claude:"), box));
 }
 
 function card(c) {
@@ -121,6 +168,7 @@ function draw() {
   const count = s => ALL.filter(c => picks[c.id] === s).length;
   app.replaceChildren();
   if (!ALL.length) return app.append(el("p", {}, "candidates.js was not found next to this file."));
+  if (view === "notes") return drawNotes(app);
   if (!q.length || view === "done") {
     const box = el("textarea", { readonly: "" }); box.value = result();
     const copy = el("button", { class: "main", onclick() { navigator.clipboard.writeText(box.value).then(() => copy.textContent = "Copied", () => box.select()); } }, "Copy");
@@ -129,6 +177,7 @@ function draw() {
       el("p", { class: "counts" }, `${count("love")} loved, ${count("keep")} kept, ${count("maybe")} maybe, ${count("drop")} dropped` + (q.length ? `, ${q.length} not seen yet` : "")),
       el("p", {}, "Copy this and paste it to Claude:"), box, copy,
       q.length ? el("button", { onclick() { view = ""; draw(); } }, "Back to the cards") : null,
+      ITEMS.length ? el("button", { onclick() { view = "notes"; draw(); } }, "Write the notes") : null,
       count("maybe") ? el("button", { onclick() { for (const c of ALL) if (picks[c.id] === "maybe") delete picks[c.id]; past.length = 0; view = ""; save(); draw(); } }, "Go through the maybes again") : null,
       el("button", { onclick() { if (confirm("Forget every answer and start over?")) { for (const k in picks) delete picks[k]; past.length = 0; view = ""; save(); draw(); } } }, "Start over")));
   }
