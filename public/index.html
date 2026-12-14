@@ -38,8 +38,6 @@
   .photo { aspect-ratio: 1; background: var(--chip); display: grid; place-items: center; position: relative; }
   .photo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #fff; }
   .photo .none { color: var(--muted); font-size: 34px; }
-  .top { position: absolute; left: 8px; top: 8px; background: var(--accent); color: var(--on-accent); font-size: 12px;
-         font-weight: 600; padding: 3px 9px; border-radius: 999px; }
   .body { padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 4px; flex: 1; }
   .name { font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
   .brand { color: var(--muted); font-size: 14px; }
@@ -105,8 +103,7 @@ function tile(i) {
   return el("article", { class: i.gone ? "item gone" : "item" },
     el("div", { class: "photo" },
       i.img ? el("img", { src: i.img, alt: "", loading: "lazy", referrerpolicy: "no-referrer", onerror() { this.replaceWith(el("span", { class: "none" }, "♡")); } })
-            : el("span", { class: "none" }, "♡"),
-      i.love ? el("span", { class: "top" }, "Top pick") : null),
+            : el("span", { class: "none" }, "♡")),
     el("div", { class: "body" },
       el("div", { class: "name" }, i.name),
       i.brand ? el("div", { class: "brand" }, i.brand) : null,
