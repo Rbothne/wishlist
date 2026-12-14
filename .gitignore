@@ -1,0 +1,7 @@
+# This repository is public so that GitHub Pages can serve it. The raw material stays on this machine only:
+# saved links (some carry session tokens), personal notes, and the full candidate list with what was dropped.
+bookmarks.txt
+criteria.txt
+etc
+candidates.js
+docs/
