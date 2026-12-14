@@ -96,9 +96,7 @@ function shown() {
 function tile(i) {
   const c = cost(i), tags = [];
   if (i.size) tags.push("Size: " + i.size);
-  tags.push(i.exact ? "This exact one, please" : i.any ? "Any good one is fine" : null);
   if (i.gone) tags.push("Sold out right now");
-  tags.push(i.multi ? "More than one is fine" : null);
   if (i.ships) tags.push("Ships from " + i.ships);
   return el("article", { class: i.gone ? "item gone" : "item" },
     el("div", { class: "photo" },
