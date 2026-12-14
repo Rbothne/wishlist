@@ -12,7 +12,7 @@ window.ME = {
   name: "Robert",
   updated: "2026-12-14",
   checked: "2026-12-13",
-  note: "Really anything in this list is fine, not particularly ordered - if there's something that you think is cool that's the gift I would want most!",
+  note: "Really anything in this list is fine, not particularly ordered - if there's something that you think is interesting that's the gift I would want most!",
   sizes: [["Tops", "M"], ["Pants", "waist 33-34, inseam 29 (30 is fine)"], ["Shoes", "US 8.5 (26.5 cm)"],
           ["Socks", "M"]],
 };
