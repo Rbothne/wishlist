@@ -41,7 +41,9 @@
   .why, .check { font-size: 14px; margin: 10px 0 0; }
   .check { color: var(--warn); }
   .open { display: inline-block; margin-top: 10px; font-size: 14px; color: var(--accent); }
-  .keys { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 14px; }
+  .keys { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 14px; }
+  @media (max-width: 520px) { .keys { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .body { overflow-wrap: anywhere; }
   .keys button { font: inherit; padding: 12px 4px; border-radius: 12px; border: 1px solid var(--line);
                  background: var(--card); color: var(--ink); cursor: pointer; }
   .keys button b { display: block; }
@@ -151,7 +153,10 @@ function card(c) {
   if (c.ships) chips.push(el("span", { class: c.hard ? "warn" : "" }, c.hard ? "Japan-only shop, hard to order" : "ships from " + c.ships));
   return el("div", { class: "card" },
     el("div", { class: "photo" }, c.img
-      ? el("img", { src: c.img, alt: "", referrerpolicy: "no-referrer", onerror() { this.replaceWith(el("span", {}, "The shop would not show its photo here.")); } })
+      ? el("img", { src: small(c.img), alt: "", referrerpolicy: "no-referrer", onerror() {
+          if (this.src !== c.img) this.src = c.img;
+          else this.replaceWith(el("span", {}, "The shop would not show its photo here."));
+        } })
       : el("span", {}, c.from === "saved" ? "No photo. Open the shop page to see it." : "No photo yet.")),
     el("div", { class: "body" },
       el("div", { class: "from" }, FROM[c.from]),
@@ -163,6 +168,11 @@ function card(c) {
       c.note ? el("p", { class: "why" }, c.note) : null,
       c.check ? el("p", { class: "check" }, c.check) : null,
       c.url ? el("a", { class: "open", href: c.url, target: "_blank", rel: "noopener" }, "Open the shop page") : null));
+}
+
+// a small copy of the shop's photo (loads faster on a phone); the card falls back to the original if this fails
+function small(url) {
+  return "https://wsrv.nl/?w=900&output=jpg&q=80&url=" + encodeURIComponent(url);
 }
 
 function draw() {
@@ -196,7 +206,7 @@ function draw() {
       el("button", { class: "love", onclick: () => answer("love") }, el("b", {}, "↑ Love"), el("small", {}, "top of the list"))),
     el("div", { class: "hint" }, past.length ? "Arrow keys work too. U or Backspace takes back the last answer." : "Arrow keys work too."));
   const next = q[1];                                   // fetch the next photo early so the cards turn quickly
-  if (next && next.img) { const i = new Image(); i.referrerPolicy = "no-referrer"; i.src = next.img; }
+  if (next && next.img) { const i = new Image(); i.referrerPolicy = "no-referrer"; i.src = small(next.img); }
 }
 
 document.addEventListener("keydown", e => {
