@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wishlist picker</title>
+<meta name="claude:search" content="A one-card-at-a-time picker for gift ideas. Each card shows a product photo, price, shop and a short reason; the viewer answers Drop, For myself, Keep or Love with buttons or arrow keys, and new cards keep arriving. Like a swipe deck or a sorting queue.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f2ee,#141414);--card:light-dark(#fff,#1f1f1f);--ink:light-dark(#161616,#ededeb);--muted:light-dark(#6b6862,#9c9993);--line:light-dark(#dedad3,#333);--chip:light-dark(#eeebe5,#2a2a2a);--accent:light-dark(#1f6b52,#7fd1ae);--warn:light-dark(#9a4a12,#f0a35e)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+main{max-width:620px;margin:0 auto;padding:14px 16px 32px}
+header{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:10px}
+header b{font:700 20px/1.1 "Inter Tight",Inter,sans-serif}
+header span{color:var(--muted);font-size:14px}
+.bar{height:4px;background:var(--line);border-radius:2px;overflow:hidden;margin-bottom:14px}
+.bar i{display:block;height:100%;background:var(--accent)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.photo{aspect-ratio:4/3;background:#fff;display:grid;place-items:center;position:relative}
+.photo img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.photo span{color:#777;font-size:14px;padding:0 24px;text-align:center}
+.body{padding:14px 16px 16px;overflow-wrap:anywhere}
+h1{font:700 22px/1.2 "Inter Tight",Inter,sans-serif;margin:0 0 2px}
+.brand{color:var(--muted)}
+.price{font-size:18px;font-weight:500;margin-top:8px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.chips span{background:var(--chip);border-radius:999px;padding:2px 10px;font-size:13px}
+.why,.check{font-size:15px;margin:10px 0 0}
+.check{color:var(--warn)}
+a{color:var(--accent)}
+.open{display:inline-block;margin-top:10px;font-size:15px}
+.keys{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:14px;position:sticky;bottom:0;background:var(--bg);padding:8px 0 10px}
+@media(max-width:520px){.keys{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.keys button,.tools button{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:12px;cursor:pointer;touch-action:manipulation}
+.keys button{padding:12px 4px;min-height:56px}
+.keys button b{display:block}
+.keys button small{display:block;color:var(--muted);font-size:13px}
+.keys .love{border-color:var(--accent)}
+.keys button:hover,.tools button:hover{border-color:var(--accent)}
+button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.tools{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;color:var(--muted);font-size:14px}
+.tools button{padding:8px 14px;min-height:44px}
+.empty{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:28px 20px;text-align:center}
+.empty h1{margin-bottom:8px}
+.empty p{color:var(--muted);margin:0 auto;max-width:46ch}
+</style>
+</head>
+<body>
+<main>
+  <header><b>Wishlist picker</b><span id="count">Loading…</span></header>
+  <div class="bar"><i id="fill" style="width:0"></i></div>
+  <div id="app"><div class="empty"><p id="wait">Loading the cards…</p></div></div>
+  <div class="keys" id="keys" hidden>
+    <button data-a="drop"><b>← Drop</b><small>not really</small></button>
+    <button data-a="self"><b>↓ For myself</b><small>not a gift</small></button>
+    <button data-a="keep"><b>→ Keep</b><small>as a gift</small></button>
+    <button data-a="love" class="love"><b>↑ Love</b><small>top of the list</small></button>
+  </div>
+  <div class="tools"><span id="note">Arrow keys work too.</span><button id="undo" hidden>Undo last answer</button></div>
+</main>
+<script>
+{
+  const $ = id => document.getElementById(id);
+  let cards = [], answers = new Map(), db = null, last = [], busy = false, gotCards = false, gotAnswers = false;
+  const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  const safeUrl = u => typeof u === "string" && (u.startsWith("https://") || u.startsWith("/_blob/") || /^img\/[a-z0-9-]+\.jpg$/.test(u)) ? u : "";
+
+  function queue() { return cards.filter(c => !answers.has(c.id)); }
+
+  function draw() {
+    const q = queue(), done = cards.length - q.length;
+    $("count").textContent = gotCards ? `${q.length} waiting · ${done} answered` : "Loading…";
+    $("fill").style.width = cards.length ? (100 * done / cards.length) + "%" : "0";
+    $("undo").hidden = !last.length;
+    const c = q[0];
+    if (!c) {
+      $("keys").hidden = true;
+      $("app").innerHTML = gotCards
+        ? `<div class="empty"><h1>More on the way</h1><p>You've answered everything here. New cards are added every so often while you're picking, shaped by your answers. Leave this open and they'll appear by themselves.</p></div>`
+        : `<div class="empty"><p>${esc($("wait")?.textContent || "Loading the cards…")}</p></div>`;
+      return;
+    }
+    $("keys").hidden = false;
+    const img = safeUrl(c.img), url = safeUrl(c.url);
+    const chips = [c.cat, c.shop, c.size && "size " + c.size, c.ships && "ships from " + c.ships].filter(Boolean);
+    $("app").innerHTML = `<div class="card">
+      <div class="photo">${img ? `<img src="${esc(img)}" alt="">` : `<span>No photo. Open the shop page to see it.</span>`}</div>
+      <div class="body">
+        <h1>${esc(c.name)}</h1>
+        ${c.brand ? `<div class="brand">${esc(c.brand)}</div>` : ""}
+        <div class="price">${esc(c.price || "price not looked up")}</div>
+        <div class="chips">${chips.map(t => `<span>${esc(t)}</span>`).join("")}</div>
+        ${c.why ? `<p class="why">${esc(c.why)}</p>` : ""}
+        ${c.check ? `<p class="check">${esc(c.check)}</p>` : ""}
+        ${url ? `<a class="open" href="${esc(url)}" target="_blank" rel="noopener">Open the shop page</a>` : ""}
+      </div></div>`;
+    const next = q[1] && safeUrl(q[1].img);
+    if (next) new Image().src = next;
+  }
+
+  async function answer(pick) {
+    const c = queue()[0];
+    if (!c || !db || busy) return;
+    busy = true;
+    answers.set(c.id, pick); last.push(c.id); draw();
+    try { await db.doc("answers/" + c.id).set({ pick, at: Date.now() }); $("note").textContent = "Saved."; }
+    catch (e) { answers.delete(c.id); last.pop(); draw(); $("note").textContent = "Couldn't save that answer. Try again."; }
+    busy = false;
+  }
+
+  async function undo() {
+    const id = last.pop();
+    if (!id || !db) return;
+    answers.delete(id); draw();
+    try { await db.doc("answers/" + id).delete(); $("note").textContent = "Undone."; }
+    catch (e) { $("note").textContent = "Couldn't undo that one."; }
+  }
+
+  $("keys").addEventListener("click", e => { const b = e.target.closest("button[data-a]"); if (b) answer(b.dataset.a); });
+  $("undo").addEventListener("click", undo);
+  addEventListener("keydown", e => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    const a = { ArrowLeft: "drop", ArrowDown: "self", ArrowRight: "keep", ArrowUp: "love" }[e.key];
+    if (a) { e.preventDefault(); answer(a); }
+    if (e.key === "z" || e.key === "Backspace") undo();
+  });
+
+  draw();
+  const timer = setTimeout(() => { if (!gotCards) { $("wait").textContent = "The cards can't be reached yet. They'll appear when the connection comes back."; draw(); } }, 10000);
+
+  window.claude?.use?.("db").then(d => {
+    if (!d) { $("wait").textContent = "Sign in to claude.ai to use the picker."; draw(); return; }
+    db = d;
+    db.collection("cards").orderBy("n").onSnapshot(s => {
+      cards = s.docs.map(x => ({ id: x.id, ...x.data() }));
+      if (!s.metadata.fromCache) { gotCards = true; clearTimeout(timer); }
+      if (gotAnswers || !s.metadata.fromCache) draw();
+    }, e => { $("wait").textContent = "The cards stopped loading. Reload the page to try again."; gotCards = false; draw(); });
+    db.collection("answers").onSnapshot(s => {
+      for (const x of s.docs) answers.set(x.id, x.data().pick);
+      for (const ch of s.docChanges()) if (ch.type === "removed") answers.delete(ch.doc.id);
+      gotAnswers = true; draw();
+    }, e => { $("note").textContent = "Your earlier answers couldn't be loaded."; });
+  });
+}
+</script>
+</body>
+</html>
